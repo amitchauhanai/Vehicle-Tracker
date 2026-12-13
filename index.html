@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<!--
+  ============================================================
+  FILE 1 OF 3:  index.html   (the SKELETON of the website)
+  ============================================================
+  HTML decides WHAT is on the page: buttons, boxes, tables, text.
+  It does NOT decide colors (that is style.css)
+  and it does NOT make things move or click (that is script.js).
+
+  Tip: every piece looks like  <tag> something </tag>
+  Example:  <button> Trace </button>  makes a button that says "Trace".
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SENTINEL - Traffic Camera Analysis</title>
+
+  <!-- Fonts from Google (needs internet). If offline, the browser uses a normal font. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet = a free library that draws the MAP (needs internet) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+
+  <!-- Our own design file -->
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+
+  <!-- =====================================================
+       PART A: TOP BAR  (logo + 5 tabs + system switch)
+       ===================================================== -->
+  <header class="topbar">
+
+    <!-- Logo and name (left side) -->
+    <div class="brand">
+      <svg class="brand-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z" fill="currentColor" opacity=".18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        <circle cx="12" cy="11" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      </svg>
+      <span class="brand-name">SENTINEL</span>
+      <span class="brand-sub">Gujarat Police Innovation Challenge 2026</span>
+    </div>
+
+    <!-- The 5 tabs (middle). data-page tells the code which page to open -->
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-page="dashboard">M2/M4: Dashboard</button>
+      <button class="tab" data-page="registry">M1: Camera Registry</button>
+      <button class="tab" data-page="vms">M3: VMS Federation</button>
+      <button class="tab" data-page="analytics">Analytics &amp; Events</button>
+      <button class="tab" data-page="watchlist">Watchlist DB</button>
+    </nav>
+
+    <!-- On/Off switch (right side). It pauses or resumes all the cameras -->
+    <label class="status-switch" title="Turn the live system on or off">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">System Online</span>
+      <input type="checkbox" id="systemSwitch" checked />
+      <span class="switch-track"><span class="switch-knob"></span></span>
+    </label>
+  </header>
+
+
+  <!-- =====================================================
+       PART B: MAIN AREA = left sidebar + right content
+       ===================================================== -->
+  <div class="app">
+
+    <!-- ---------- LEFT SIDEBAR (always visible) ---------- -->
+    <aside class="sidebar">
+
+      <!-- 4 number boxes -->
+      <div class="stats">
+        <div class="stat"><b id="statCameras">0</b><span>Cameras</span></div>
+        <div class="stat"><b id="statOnline" class="c-blue">0</b><span>Online</span></div>
+        <div class="stat"><b id="statDetections" class="c-blue">0</b><span>Detections</span></div>
+        <div class="stat"><b id="statHits" class="c-red">0</b><span>Watchlist hits</span></div>
+      </div>
+
+      <!-- Vehicle Trajectory Tracer: type a number plate and see its path on the map -->
+      <section class="card">
+        <h3 class="card-title">Vehicle Trajectory Tracer</h3>
+        <div class="row">
+          <input id="plateInput" class="input mono" type="text" value="GJ01DX5432" spellcheck="false" autocomplete="off" />
+          <button id="traceBtn" class="btn btn-primary">Trace</button>
+        </div>
+        <button id="csvBtn" class="btn btn-green btn-block">Download Evaluation CSV</button>
+
+        <p class="mini-label">Quick lookup</p>
+        <div class="chips" id="quickChips"></div>
+
+        <div class="trace-status" id="traceStatus">
+          <span class="dot dot-green pulse"></span><span id="traceText">Querying State Database...</span>
+        </div>
+        <ol class="trace-list" id="traceList"></ol>
+      </section>
+
+      <!-- Department filter: click a department to show only its cameras -->
+      <section class="card">
+        <h3 class="card-title">Department Filter</h3>
+        <div class="chips" id="deptChips"></div>
+      </section>
+
+      <!-- Real-time alerts: new ones are added at the top by script.js -->
+      <section class="card alerts-card">
+        <div class="card-title-row">
+          <h3 class="card-title">Real-time Watchlist Alerts</h3>
+          <span class="live-tag">LIVE</span>
+        </div>
+        <div class="alert-list" id="alertList"></div>
+      </section>
+    </aside>
+
+
+    <!-- ---------- RIGHT CONTENT (changes with the tabs) ---------- -->
+    <main class="content">
+
+      <!-- PAGE 1: DASHBOARD = camera grid + map -->
+      <section class="page active" id="page-dashboard">
+        <div class="dash-grid">
+          <div class="grid-panel">
+            <div class="panel-head">
+              <h2>Live AI Video Grid</h2>
+              <span class="muted small">Powered by NVIDIA TensorRT &amp; Apple MPS</span>
+            </div>
+            <div class="camera-grid" id="cameraGrid"></div>
+          </div>
+          <div class="map-panel">
+            <div id="map"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 2: CAMERA REGISTRY = a table of all cameras -->
+      <section class="page" id="page-registry">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Camera Registry &amp; GIS Metadata</h2>
+            <div class="row">
+              <input id="camSearch" class="input" type="text" placeholder="Search cameras..." />
+              <button id="addCamBtn" class="btn btn-primary">+ Add Camera</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr><th>Camera ID</th><th>Location</th><th>Department</th><th>Type</th><th>Vendor</th><th>Storage</th><th>Retention</th><th>Coordinates</th><th>Status</th><th>Action</th></tr>
+              </thead>
+              <tbody id="registryBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 3: VMS FEDERATION = vendor cards + a live log box -->
+      <section class="page" id="page-vms">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>VMS Federation &amp; Middleware Architecture (Model 3)</h2>
+            <button id="syncBtn" class="btn btn-primary">Sync Adapters</button>
+          </div>
+          <p class="muted small pad-x">This layer connects to different departmental VMS platforms using standard APIs, ONVIF and RTSP, without disturbing their local storage.</p>
+          <div class="vendor-grid" id="vendorGrid"></div>
+          <h3 class="section-title">Unified Event Bus (Apache Kafka Simulation)</h3>
+          <div class="console" id="kafkaLog"></div>
+        </div>
+      </section>
+
+      <!-- PAGE 4: ANALYTICS & EVENTS = chart + table -->
+      <section class="page" id="page-analytics">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>ANPR Detections &amp; Event Log</h2>
+            <div class="row">
+              <input id="plateFilter" class="input mono" type="text" placeholder="Filter by plate..." />
+              <button id="filterBtn" class="btn btn-primary">Search</button>
+              <button id="refreshBtn" class="btn btn-ghost">Refresh</button>
+            </div>
+          </div>
+
+          <div class="chart-card">
+            <div class="chart-top">
+              <h3>Traffic Volume Analytics (Last 7 Days)</h3>
+              <span class="muted small">Statewide Camera Network Metrics</span>
+            </div>
+            <div class="legend">
+              <span><i class="sw sw-blue"></i>Police / Home Dept (Vehicles)</span>
+              <span><i class="sw sw-amber"></i>RTO / Civil (Permit Verification)</span>
+            </div>
+            <canvas id="trafficChart" height="230"></canvas>
+          </div>
+
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr><th>Timestamp</th><th>Plate Number</th><th>Camera</th><th>Location</th><th>Confidence</th><th>Watchlist</th><th>Reason</th></tr>
+              </thead>
+              <tbody id="eventBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 5: WATCHLIST DATABASE -->
+      <section class="page" id="page-watchlist">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>eGujCop / VAHAN Watchlist Database</h2>
+            <button id="addWatchBtn" class="btn btn-danger">+ Add to Watchlist</button>
+          </div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>Plate Number</th><th>Reason / FIR Details</th><th>Severity</th></tr></thead>
+              <tbody id="watchBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+
+  <!-- =====================================================
+       PART C: POP-UP WINDOWS (hidden until needed)
+       ===================================================== -->
+
+  <!-- Big camera view (opens when you click EXPAND or Watch) -->
+  <div class="overlay" id="camModal" hidden>
+    <div class="modal modal-big">
+      <div class="modal-head">
+        <b id="camModalTitle">Camera</b>
+        <div class="row">
+          <span class="live-pill"><i class="dot dot-green pulse"></i>LIVE</span>
+          <button class="btn btn-danger btn-sm" id="camModalClose">&times; CLOSE</button>
+        </div>
+      </div>
+      <div class="modal-video"><canvas id="bigCanvas" width="1120" height="630"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Add Camera form -->
+  <div class="overlay" id="addCamModal" hidden>
+    <form class="modal modal-form" id="addCamForm">
+      <h3>Onboard New Camera</h3>
+      <label for="fCamId">Camera ID</label>
+      <input id="fCamId" class="input" placeholder="e.g. GJ-AHM-051" required />
+      <label for="fCamLoc">Location Name</label>
+      <input id="fCamLoc" class="input" placeholder="e.g. Satellite Road Junction" required />
+      <label for="fCamDept">Department</label>
+      <select id="fCamDept" class="input">
+        <option>Home (Police)</option><option>RTO</option><option>Municipal Corp</option>
+      </select>
+      <div class="two-col">
+        <div><label for="fCamLat">Latitude</label><input id="fCamLat" class="input" type="number" step="any" placeholder="23.0489" required /></div>
+        <div><label for="fCamLng">Longitude</label><input id="fCamLng" class="input" type="number" step="any" placeholder="72.5085" required /></div>
+      </div>
+      <label for="fCamRtsp">RTSP URL</label>
+      <input id="fCamRtsp" class="input" placeholder="rtsp://..." />
+      <div class="form-actions">
+        <button type="button" class="btn btn-ghost" id="addCamCancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Onboard Camera</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Add to Watchlist form -->
+  <div class="overlay" id="addWatchModal" hidden>
+    <form class="modal modal-form" id="addWatchForm">
+      <h3>Add Vehicle to Watchlist</h3>
+      <label for="fWPlate">Vehicle Registration Number</label>
+      <input id="fWPlate" class="input mono" placeholder="e.g. GJ01XX9999" required />
+      <label for="fWReason">Reason / FIR Details</label>
+      <input id="fWReason" class="input" placeholder="e.g. Stolen Vehicle FIR #201/2026" required />
+      <label for="fWSev">Severity</label>
+      <select id="fWSev" class="input">
+        <option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option>
+      </select>
+      <div class="form-actions">
+        <button type="button" class="btn btn-ghost" id="addWatchCancel">Cancel</button>
+        <button type="submit" class="btn btn-danger">+ Add to Watchlist</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Small message that appears at the bottom for a moment -->
+  <div class="toast" id="toast" role="status"></div>
+
+  <!-- Libraries and our code. Order matters: map library first, our script last. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
